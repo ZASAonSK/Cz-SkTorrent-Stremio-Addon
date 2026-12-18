@@ -1,0 +1,82 @@
+<!--
+  Sample of a SKTorrent torrents_v2.php search-results page, reconstructed to
+  mirror the real markup: a results table whose rows carry a preview-thumbnail
+  link, next to page chrome that also links to details.php WITHOUT a thumbnail
+  (the "newest torrents" sidebar box and a related/comment link).
+
+  The decoy links below (ids 900, 901, 902) are what regressed the broad
+  `a[href*="details.php"]` selector: it picked them up as torrents, their
+  download.php then returned HTML instead of a .torrent, and real results got
+  crowded out. The parser must return only the three genuine result rows
+  (ids 101, 102, 103) that carry a thumbnail.
+-->
+<!DOCTYPE html>
+<html lang="sk">
+<head><meta charset="utf-8"><title>SKTorrent - vyhľadávanie</title></head>
+<body>
+
+  <!-- DECOY: top-menu / sidebar "newest torrents" box, no thumbnail -->
+  <div id="sidebar">
+    <b>Najnovšie torrenty</b>
+    <a href="details.php?name=nieco-ine&id=900">Nejaký iný torrent</a>
+    <a href="/torrent/details.php?name=dalsie&id=901">Ďalší torrent</a>
+  </div>
+
+  <table class="torrenttable" cellspacing="0" cellpadding="0">
+    <tr>
+      <td>
+        <a href="details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.2160p&id=101&active=0" title="Asterix a Obelix Mise Kleopatra (2002)[2160p]">
+          <img src="/images/nahlad.png" alt="náhľad" border="0">
+        </a>
+        <b>Filmy/UHD</b><br>
+        <a href="details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.2160p&id=101" title="Asterix a Obelix Mise Kleopatra (2002)[2160p]">Asterix a Obelix Mise Kleopatra (2002)[2160p]</a><br>
+        <a href="torrents_v2.php?zaner=Kom%C3%A9dia">Komédia</a>
+        <a href="torrents_v2.php?zaner=Rodinn%C3%BD">Rodinný</a><br>
+        Velkost 24.7 GB | Odosielaju : 31 | Stahuju : 4 |
+        <!-- DECOY: comment link to the same detail page, no thumbnail -->
+        <a href="details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.2160p&id=101#comments">Komentáre (12)</a>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <a href="/torrent/details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.1080p&id=102&active=0" title="Asterix a Obelix Mise Kleopatra (2002)[1080p]">
+          <img src="/images/nahlad.png" alt="náhľad" border="0">
+        </a>
+        <b>Filmy</b><br>
+        <a href="/torrent/details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.1080p&id=102" title="Asterix a Obelix Mise Kleopatra (2002)[1080p]">Asterix a Obelix Mise Kleopatra (2002)[1080p]</a><br>
+        <a href="torrents_v2.php?zaner=Kom%C3%A9dia">Komédia</a><br>
+        Velkost 8.1 GB | Odosielaju : 12 | Stahuju : 1
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <a href="https://sktorrent.eu/torrent/details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.SK&id=103" title="Asterix a Obelix Mise Kleopatra (2002)[SK]">
+          <img src="/images/nahlad.png" alt="náhľad" border="0">
+        </a>
+        <b>Filmy</b><br>
+        <a href="https://sktorrent.eu/torrent/details.php?name=Asterix.a.Obelix.Mise.Kleopatra.2002.SK&id=103" title="Asterix a Obelix Mise Kleopatra (2002)[SK]">Asterix a Obelix Mise Kleopatra (2002)[SK]</a><br>
+        <a href="torrents_v2.php?zaner=Kom%C3%A9dia">Komédia</a><br>
+        Velkost 2.7 GB | Odosielaju : 9 | Stahuju : 0
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <!-- Non-movie category: must be filtered out even though it has a thumbnail -->
+        <a href="details.php?name=Nejaka.Hudba&id=104" title="Nejaká Hudba">
+          <img src="/images/nahlad.png" alt="náhľad" border="0">
+        </a>
+        <b>Hudba</b><br>
+        <a href="details.php?name=Nejaka.Hudba&id=104" title="Nejaká Hudba">Nejaká Hudba</a><br>
+        <a href="torrents_v2.php?zaner=Pop">Pop</a><br>
+        Velkost 320 MB | Odosielaju : 50 | Stahuju : 2
+      </td>
+    </tr>
+  </table>
+
+  <!-- DECOY: "related" link outside any result row, no thumbnail -->
+  <div id="related">
+    <a href="details.php?name=suvisiace&id=902">Súvisiace tituly</a>
+  </div>
+
+</body>
+</html>

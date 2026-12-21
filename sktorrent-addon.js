@@ -1448,7 +1448,7 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     
     // POSIELAME `metaInfo` do `vytvoritStream`
     let streamy = (await Promise.all(
-        torrenty.map(t => execLimit(() => vytvoritStream(t, seria, epizoda, userAxios, metaInfo, userConfig)))
+        torrenty.map(t => execLimit(() => vytvoritStream(t, seria, epizoda, userAxios, metaInfo, userConfig, unikatneNazvy)))
     )).filter(Boolean);
 
     if (streamy.length === 0) {

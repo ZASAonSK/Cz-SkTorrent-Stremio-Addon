@@ -91,6 +91,24 @@ test("a collection whose part cannot be identified gives no stream instead of th
         "LOTR 1 - The Fellowship Of The Ring (2001).1080p.Cz.Eng 6ch.mkv");
 });
 
+test("explicit TMDB partNumber picks the numbered file from a pack and never part 1 by accident", () => {
+    const twoTowers = {
+        titleOriginal: "The Lord of the Rings: The Two Towers",
+        titleCz: "Pán prstenů: Dvě věže",
+        yearStart: 2002,
+        partNumber: 2
+    };
+    const nazvy = ["The Lord of the Rings: The Two Towers", "The Lord of the Rings", "Pán prstenů: Dvě věže", "Pán prstenů"];
+    const pack = "Pan Prstenu Trilogie Prodlouzena Verze / The Lord Of The Rings Trilogy Extended (2001-2003)(CZ/EN)[HEVC][2160p]";
+    assert.equal(vyber(subory(
+        ["Pán Prstenu 1 Společenstvo Prstenu.mkv", 31.0],
+        ["Pán Prstenu 2 Dve Veze.mkv", 30.0],
+        ["Pán Prstenu 3 Navrat Krale.mkv", 29.0]), twoTowers, nazvy, pack),
+        "Pán Prstenu 2 Dve Veze.mkv");
+    // Pack with only the first part must be rejected for part 2.
+    assert.equal(vyber(subory(["Pán Prstenu 1 Společenstvo Prstenu.mkv", 31.0]), twoTowers, nazvy, pack), null);
+});
+
 test("ordinary movie torrents keep the old behaviour (largest file)", () => {
     const kolja = { titleOriginal: "Kolya", titleCz: "Kolja", yearStart: 1997 };
     // movie + sample/extras

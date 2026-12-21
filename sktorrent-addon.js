@@ -19,6 +19,7 @@ const { ziskatVsetkyNazvyARok } = require("./lib/metadata");
 const { pridajTvdbNazvy } = require("./lib/tvdb");
 const { ziskatCsfdUrl } = require("./lib/csfd");
 const { vyfiltrujMovieTorrenty } = require("./lib/movie-matcher");
+const { zistiDielAFranchise, kolekciaObsahujeDiel } = require("./lib/collection-matcher");
 const { torrentSediSEpizodou, torrentSedisSeriou, nemaOznacenieSerie } = require("./lib/episode-matcher");
 const { vytvoritStream } = require("./lib/stream-builder");
 const { maskConfigVUrl, asyncRoute, skontrolujLoginRateLimit } = require("./lib/security");
@@ -1312,7 +1313,7 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     }
     const suroveNazvy = metaData?.nazvy || [];
     const vydanyRok = metaData?.rok;
-    const metaInfo = metaData?.meta;
+    let metaInfo = metaData?.meta;
 
     if (!suroveNazvy.length) {
         logWarn(`No metadata names found. Returning empty list.`);
@@ -1327,22 +1328,66 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     });
     const unikatneNazvy = [...new Set(zakladneNazvy)];
 
+    // 1b. KOLEKCIA / FRANŠÍZA — pre filmy s dielom >= 2 zistíme číslo dielu
+    // (ideálne z TMDB kolekcie, inak z názvu) a základy názvu série.
+    // Pack na SKTorrente býva často priradený iba ČSFD odkazu prvého dielu,
+    // takže samotný dotaz na ČSFD filmu 2 pack nenájde.
+    const kolekcia = vlastnyTyp === "movie"
+        ? zistiDielAFranchise(metaData?.collection, metaInfo, unikatneNazvy)
+        : { diel: null, zakladneNazvy: [] };
+    if (kolekcia.diel) {
+        metaInfo = { ...(metaInfo || {}), partNumber: kolekcia.diel };
+    }
+    const potrebujemKolekciu = vlastnyTyp === "movie" && kolekcia.diel >= 2;
+
     // 2. ČSFD LINK — hľadáme podľa presného ČSFD URL (nájde aj tituly s odlišným SK/CZ názvom)
     // Pre TVDB ID nemáme IMDb ID — ČSFD vynecháme, hľadáme priamo podľa názvu.
-        const hlavnyNazov = metaData?.meta?.titleOriginal || unikatneNazvy[0];
-        const csfdLink = jeTvdbId ? null : await ziskatCsfdUrl(metaData?.imdbId || rawId, hlavnyNazov, vydanyRok, vlastnyTyp, metaData?.tmdbId, unikatneNazvy);
-    
+    const hlavnyNazov = metaData?.meta?.titleOriginal || unikatneNazvy[0];
+    const csfdPromise = jeTvdbId
+        ? Promise.resolve(null)
+        : ziskatCsfdUrl(metaData?.imdbId || rawId, hlavnyNazov, vydanyRok, vlastnyTyp, metaData?.tmdbId, unikatneNazvy);
+
+    // Pre kolekcie skúsime aj ČSFD odkaz prvého dielu — SKTorrent packy bývajú
+    // priradené práve jemu. Vlastná funkcia je cachovaná, takže ďalšie diely
+    // série ho už majú bez ďalšieho volania.
+    const prvyDiel = metaData?.collection?.firstPart;
+    const prvyDielCsfdPromise =
+        potrebujemKolekciu && prvyDiel?.tmdbId && String(prvyDiel.tmdbId) !== String(metaData?.tmdbId)
+            ? ziskatCsfdUrl(
+                null,
+                prvyDiel.title || prvyDiel.originalTitle || "",
+                prvyDiel.year,
+                "movie",
+                prvyDiel.tmdbId,
+                [prvyDiel.title, prvyDiel.originalTitle].filter(Boolean)
+            )
+            : Promise.resolve(null);
+
+    const [csfdLink, prvyDielCsfdRaw] = await Promise.all([csfdPromise, prvyDielCsfdPromise]);
+    const prvyDielCsfdLink = prvyDielCsfdRaw && prvyDielCsfdRaw !== csfdLink ? prvyDielCsfdRaw : null;
+
     let torrenty = [];
     const videnieTorrentIds = new Set();
     const csfdTorrentIds = new Set();
+    const kolekciaKandidatIds = new Set();
+    const primarneIds = new Set();
     const chybyVyhladavania = [];
 
-    const spracujVysledky = (d, najdene) => {
+    const spracujVysledky = (info, najdene) => {
+        const d = typeof info === "string" ? info : info.dotaz;
+        const typ = typeof info === "string" ? "fallback" : info.typ;
         if (najdene.searchError) chybyVyhladavania.push(najdene.searchError);
         logInfo(`Search result: "${d?.slice(0, 60)}" → ${najdene.length} torrentov`);
-        const jeCsfdDotaz = !!csfdLink && d === csfdLink;
+        const jeCsfdDotaz = typ === "csfd";
+        const jeKolekciaDotaz = typ === "collection_base" || typ === "collection_csfd";
+        let najdeneKolekcie = 0;
         for (const t of najdene) {
             if (jeCsfdDotaz) csfdTorrentIds.add(t.id);
+            if (jeCsfdDotaz || typ === "title" || typ === "fallback") primarneIds.add(t.id);
+            if (jeKolekciaDotaz && potrebujemKolekciu && kolekciaObsahujeDiel(t.name, kolekcia.diel)) {
+                kolekciaKandidatIds.add(t.id);
+                najdeneKolekcie++;
+            }
             if (!videnieTorrentIds.has(t.id)) {
                 torrenty.push(t);
                 videnieTorrentIds.add(t.id);
@@ -1351,26 +1396,56 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
         if (jeCsfdDotaz && najdene.length > 0) {
             logSuccess(`Nájdené cez ČSFD Link. Mám ${torrenty.length} výsledkov.`);
         }
+        if (jeKolekciaDotaz && najdeneKolekcie > 0) {
+            logSuccess(`Kolekcia (diel ${kolekcia.diel}, ${typ}): ${najdeneKolekcie} torrentov obsahuje tento diel.`);
+        }
     };
 
-    // ── BATCH 1: CSFD URL + primárny názov (max 2 query, paralelne) ──
+    // ── BATCH 1: CSFD URL + primárny názov + základy kolekcie (paralelne) ──
     // SKTorrent search je čistý substring search — primárny názov (bez diakritiky)
     // nájde pack aj epizódy, správnu epizódu vyberie client-side filter.
     const primarnyBezDia = odstranDiakritiku(unikatneNazvy[0] || "").trim();
     const prveDotazy = [];
-    if (csfdLink) prveDotazy.push(csfdLink);
-    if (primarnyBezDia) prveDotazy.push(primarnyBezDia);
+    const videnieDotazov = new Set();
+    const pridajDotaz = (dotaz, typ, maxPages = 2) => {
+        const cisty = String(dotaz || "").trim();
+        if (!cisty) return;
+        const kluc = cisty.toLowerCase();
+        if (videnieDotazov.has(kluc)) return;
+        videnieDotazov.add(kluc);
+        prveDotazy.push({ dotaz: cisty, typ, maxPages });
+    };
 
-    const vysledkyBatch = await Promise.all(prveDotazy.map(d =>
-        hladatTorrenty(d, userAxios, 2, userKey)
+    if (csfdLink) pridajDotaz(csfdLink, "csfd", 2);
+    if (primarnyBezDia) pridajDotaz(primarnyBezDia, "title", 2);
+
+    if (potrebujemKolekciu) {
+        const zaklady = kolekcia.zakladneNazvy || [];
+        // Ak máme ČSFD odkaz prvého dielu (presnejší), stačí jeden základný
+        // názov; bez neho skúsime až dva jazykové základy (CZ + SK variant).
+        const maxZakladov = prvyDielCsfdLink ? 1 : 2;
+        for (const z of zaklady.slice(0, maxZakladov)) {
+            pridajDotaz(z, "collection_base", 5);
+        }
+        if (prvyDielCsfdLink) pridajDotaz(prvyDielCsfdLink, "collection_csfd", 2);
+        if (zaklady.length || prvyDielCsfdLink) {
+            logApi(
+                `Kolekcia diel ${kolekcia.diel}: základy=[${zaklady.slice(0, maxZakladov).join(", ")}]` +
+                `${prvyDielCsfdLink ? `, ČSFD prvého dielu=${prvyDielCsfdLink}` : ""}`
+            );
+        }
+    }
+
+    const vysledkyBatch = await Promise.all(prveDotazy.map(q =>
+        hladatTorrenty(q.dotaz, userAxios, q.maxPages, userKey)
     ));
-    prveDotazy.forEach((d, i) => spracujVysledky(d, vysledkyBatch[i] || []));
+    prveDotazy.forEach((q, i) => spracujVysledky(q, vysledkyBatch[i] || []));
 
-    // ── FALLBACK: len ak batch 1 nič nenašiel ──
+    // ── FALLBACK: len ak batch 1 nič nepoužiteľné nenašiel ──
     // Kratšie názvy (3 slová) a ostatné jazykové varianty — ale NIE epizódové tagy
     // (sú vždy podmnožina základného názvu) a nie generické jednoslovné query
     // (vracajú garbage — napr. "Odysea" → 36 irelevantných torrentov).
-    if (torrenty.length === 0) {
+    if (primarneIds.size === 0 && kolekciaKandidatIds.size === 0) {
         const fallback = [];
         unikatneNazvy.forEach(z => {
             const bezDia = odstranDiakritiku(z).trim();
@@ -1383,21 +1458,22 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
         const primKratky = skratNazov(primarnyBezDia, 3);
         if (primKratky && primKratky !== primarnyBezDia) fallback.unshift(primKratky);
 
-        const unikFallback = [...new Set(fallback)].slice(0, 4); // max 4, nech nepreťažíme tracker
+        const unikFallback = [...new Set(fallback)]
+            .filter(d => !videnieDotazov.has(String(d).toLowerCase()))
+            .slice(0, 4); // max 4, nech nepreťažíme tracker
         const vysledkyFb = await Promise.all(unikFallback.map(d =>
             hladatTorrenty(d, userAxios, 2, userKey)
         ));
-        unikFallback.forEach((d, i) => spracujVysledky(d, vysledkyFb[i] || []));
+        unikFallback.forEach((d, i) => spracujVysledky({ dotaz: d, typ: "fallback" }, vysledkyFb[i] || []));
     }
 
-    // Name filter: torrenty nájdené priamo cez ČSFD link berieme ako presné zhody
-    // (na trackeri môžu mať úplne iný názov), takže tie preskakujeme. Všetko ostatné
-    // — teda výsledky query podľa názvu — musí mať v názve CELÝ titul, inak by cez
-    // filter prešli cudzie tituly začínajúce rovnakým slovom ("Lucky Louie" pre "Lucky").
+    // Name filter: torrenty nájdené priamo cez ČSFD link (aktuálny film) a
+    // overené kolekcie obsahujúce požadovaný diel berieme ako presné zhody.
+    // Všetko ostatné musí mať v názve CELÝ titul.
     {
         const predNameFiltrom = torrenty.length;
         torrenty = torrenty.filter(t => {
-            if (csfdTorrentIds.has(t.id)) return true;
+            if (csfdTorrentIds.has(t.id) || kolekciaKandidatIds.has(t.id)) return true;
 
             let rawName = odstranDiakritiku(t.name.toLowerCase()).replace(/^stiahni si\s*/i, "").trim();
             const prefixRe = /^(?:filmy|film|serialy|serial|seriál|seria|serie|dokumenty|dokument|tv|kreslene|kreslené|anime)\b/i;
@@ -1432,7 +1508,7 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     }
 
     if (vlastnyTyp === 'movie') {
-        torrenty = vyfiltrujMovieTorrenty(torrenty, metaInfo, zakladneNazvy, csfdTorrentIds);
+        torrenty = vyfiltrujMovieTorrenty(torrenty, metaInfo, zakladneNazvy, csfdTorrentIds, kolekciaKandidatIds);
     }
 
     if (torrenty.length === 0) {

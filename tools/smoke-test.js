@@ -4,11 +4,12 @@ process.env.ENCRYPTION_KEY='testkey'; process.env.QUIET_LOGS='1';
 const Module=require('module'); const path=require('path');
 const ROOT=path.resolve(process.argv[2]||path.join(__dirname,'..'));
 const H1='a'.repeat(40), H2='b'.repeat(40), H3='c'.repeat(40);
-const H4='f'.repeat(40), H5='1'.repeat(40), H6='2'.repeat(40), H7='3'.repeat(40), H8='4'.repeat(40);
+const H4='f'.repeat(40), H5='1'.repeat(40), H6='2'.repeat(40), H7='3'.repeat(40), H8='4'.repeat(40), H9='9'.repeat(40);
 const CSFD_LUCKY='https://www.csfd.cz/film/999';
 const calls=[];
 const route=(url,method,opts)=>{
   calls.push(method+' '+url);
+  if(/v3-cinemeta.*\/meta\/movie\/tt7777777/.test(url)) return {data:{meta:{name:'Rychle a zbesile 2',year:'2003'}}};
   if(/v3-cinemeta.*\/meta\/movie\//.test(url)) return {data:{meta:{name:'Test Movie',year:'2010'}}};
   if(/v3-cinemeta.*\/meta\/series\/tt0000009/.test(url)) return {data:{meta:{name:'Lucky',year:'2026-'}}};
   if(/v3-cinemeta.*\/meta\/series\/tt0168366/.test(url)) return {data:{meta:{name:'Pokémon',year:'1997-2023'}}};
@@ -39,7 +40,8 @@ Module._load=function(r,...a){ if(stubs[r]!==undefined) return stubs[r]; return 
 const fake=(rel,exp)=>{const p=require.resolve(path.join(ROOT,rel));require.cache[p]={id:p,filename:p,loaded:true,exports:exp,children:[],paths:[]};};
 const mk=(name,id,cat='Filmy',z=[])=>({name,id,size:'4 GB',seeds:10,category:cat,zanre:z,downloadUrl:'x'+id});
 fake('lib/sktorrent.js',{
-  hladatTorrenty:async(q)=>{ if(/Show|Relacia/.test(q)) return [mk('Stiahni si Serialy Test Show S01E02 1080p SK',H3,'Serialy'),mk('Stiahni si Serialy Test Show S02E02 1080p SK','d'.repeat(40),'Serialy')];
+  hladatTorrenty:async(q)=>{ if(/Rychle a zbesile$/i.test(q)) return [mk('Stiahni si Filmy Rychle a zbesile 1-8 (2001-2021)(CZ)[1080p][HEVC]',H9)];
+     if(/Show|Relacia/.test(q)) return [mk('Stiahni si Serialy Test Show S01E02 1080p SK',H3,'Serialy'),mk('Stiahni si Serialy Test Show S02E02 1080p SK','d'.repeat(40),'Serialy')];
      if(q===CSFD_LUCKY) return [mk('Stiahni si Seriál Lucky S01E01 (2026)[1080p][WEB-DL][HEVC]',H4,'Serialy')];
      if(/^Lucky/i.test(q)) return [mk('Stiahni si Seriál Lucky S01E01 (2026)[1080p][WEB-DL][HEVC]',H4,'Serialy'),mk('Stiahni si Seriál Lucky Louie S01 1080p WEBRip CZ EN',H5,'Serialy'),mk('Stiahni si Seriál Klikař Hank / Lucky Hank S01 (CZ)[WebRip][1080p]',H6,'Serialy')];
      if(/^Pok[eé]mon/i.test(q)) return [mk('Stiahni si Seriál Pokemon 1.Serie Indigo League Part 1 (CZ/EN)[DVDRip][480p][AVC]',H7,'Serialy'),mk('Stiahni si Seriál Pokémon: Horizonty (E01-E45)(EN/CZ)[WEB-DL/1080p/ AAC 2.0]',H8,'Serialy')];
@@ -51,6 +53,11 @@ fake('lib/sktorrent.js',{
     if(u.includes(H6)) return wrap(H6,'Lucky Hank_S01E01_Dil 1.mkv');
     if(u.includes(H7)) return wrap(H7,'1x36 Pokemon.mkv');
     if(u.includes(H8)) return wrap(H8,'Pokemon.Horizons.The.Series.S01.E36.1080p.NF.WEB-DL.AAC.2.0.H264.mkv');
+    if(u.includes(H9)) return {infoHash:H9,files:[
+      {path:'Rychle a zbesile 1 (2001).mkv',index:0,length:4e9},
+      {path:'Rychle a zbesile 2 (2003).mkv',index:1,length:4e9},
+      {path:'Rychle a zbesile 3 (2009).mkv',index:2,length:4e9}
+    ],trackers:['http://tracker.example/announce']};
     if(u.includes(H2)) return wrap(H2,'Test.Movie.2010.720p.WEB-DL.mkv');
     return wrap(u.includes(H3)?H3:H1,u.includes(H3)?'Test.Show.S01E02.mkv':'Test.Movie.2010.1080p.mkv');},
   stiahnutSurovyTorrent:async()=>Buffer.alloc(200)});
@@ -99,6 +106,10 @@ let fails=0; const ok=(c,msg)=>{console.log((c?'PASS ':'FAIL ')+msg); if(!c)fail
  r=await call('get','/:config/stream/:type/:id.json',mkreq({config:p2pCfg,type:'series',id:'tt0168366:1:36'}));
  s=r.body.streams; console.log(' POKEMON:',JSON.stringify(s.map(x=>(x.title||x.name||'').split('\n')[0])));
  ok(s.length>=1&&/Indigo League/.test(JSON.stringify(s))&&!/Horizonty/.test(JSON.stringify(s)),'title filter: Pokémon: Horizonty (spin-off) vyradený, Indigo League ostal');
+ // Kolekcia: film 2 nájde pack 1-8 cez základ názvu a vyberie správny súbor
+ r=await call('get','/:config/stream/:type/:id.json',mkreq({config:p2pCfg,type:'movie',id:'tt7777777'}));
+ s=r.body.streams; console.log(' KOLEKCIA:',JSON.stringify(s.map(x=>x.title||x.name||'')));
+ ok(s.length===1&&/Rychle a zbesile 2 \(2003\)\.mkv/.test(JSON.stringify(s))&&!/Rychle a zbesile 1 \(2001\)/.test(JSON.stringify(s)),'kolekcia: diel 2 z packu 1-8 vyberie správny súbor');
  // legacy ZASA config (torbox bez debridProvider)
  const legCfg=tok({uid:'1',pass:'p',torbox:'KEY',showUncached:true,sizeOrder:'desc',qualityOrder:[4,3,2,1,0]});
  r=await call('get','/:config/stream/:type/:id.json',mkreq({config:legCfg,type:'movie',id:'tt0000001'}));

@@ -19,7 +19,7 @@ const { ziskatVsetkyNazvyARok } = require("./lib/metadata");
 const { pridajTvdbNazvy } = require("./lib/tvdb");
 const { ziskatCsfdUrl } = require("./lib/csfd");
 const { vyfiltrujMovieTorrenty } = require("./lib/movie-matcher");
-const { torrentSediSEpizodou, torrentSedisSeriou } = require("./lib/episode-matcher");
+const { torrentSediSEpizodou, torrentSedisSeriou, nemaOznacenieSerie } = require("./lib/episode-matcher");
 const { vytvoritStream } = require("./lib/stream-builder");
 const { maskConfigVUrl, asyncRoute, skontrolujLoginRateLimit } = require("./lib/security");
 const { spustitPrecacheDalsejEpizody, precacheIdMap } = require("./lib/precache");
@@ -1422,12 +1422,17 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     if (seria !== undefined) {
         logInfo(`Filtering series torrents for S${seria} E${epizoda}...`);
         const predFiltrom = torrenty.length;
-        torrenty = torrenty.filter(t => torrentSedisSeriou(t.name, seria) && torrentSediSEpizodou(t.name, seria, epizoda));
+        torrenty = torrenty.filter(t => {
+            if (torrentSedisSeriou(t.name, seria) && torrentSediSEpizodou(t.name, seria, epizoda)) return true;
+            // Found via the exact ČSFD link and no season/episode in the name
+            // (miniseries, complete series): let the file picker find the episode.
+            return csfdTorrentIds.has(t.id) && nemaOznacenieSerie(t.name);
+        });
         logInfo(`Series filter complete. Remaining: ${torrenty.length} (filtered out ${predFiltrom - torrenty.length})`);
     }
 
     if (vlastnyTyp === 'movie') {
-        torrenty = vyfiltrujMovieTorrenty(torrenty, metaInfo, zakladneNazvy);
+        torrenty = vyfiltrujMovieTorrenty(torrenty, metaInfo, zakladneNazvy, csfdTorrentIds);
     }
 
     if (torrenty.length === 0) {
@@ -1443,7 +1448,7 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     
     // POSIELAME `metaInfo` do `vytvoritStream`
     let streamy = (await Promise.all(
-        torrenty.map(t => execLimit(() => vytvoritStream(t, seria, epizoda, userAxios, metaInfo, userConfig)))
+        torrenty.map(t => execLimit(() => vytvoritStream(t, seria, epizoda, userAxios, metaInfo, userConfig, unikatneNazvy)))
     )).filter(Boolean);
 
     if (streamy.length === 0) {

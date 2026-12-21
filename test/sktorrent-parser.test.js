@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { parsujVysledkyVyhladavania, extrahujTorrentId } = require("../lib/sktorrent");
+const { parsujVysledkyVyhladavania, extrahujTorrentId, hladatTorrenty } = require("../lib/sktorrent");
 
 // On SKTorrent the torrent id is the infohash (40 hex chars), e.g. one that
 // starts with a letter. The digits-only regex from the reverted PR dropped
@@ -168,4 +168,31 @@ test("fixture torrents_v2.sample.html: parses real markup with infohash ids", ()
 
     const film = torrents.find(t => t.id === "16b2f4289dade3409ad6bcbaf44fd766f7889c26");
     assert.deepEqual(film.zanre, ["Dobrodruzny", "Komedie"]);
+});
+
+// SKTorrent throttles searching (roughly 30 searches a minute). The reply is
+// this exact short plain-text body (captured 2026-12), then HTTP 403 for a few
+// minutes if the client keeps searching.
+const OBMEDZENIE = "Prilis vela vyhladavani. Skus to o chvilu.";
+
+test("the search-throttle reply is recognized, not parsed as an empty result", () => {
+    const vysledok = parsujVysledkyVyhladavania(OBMEDZENIE);
+    assert.equal(vysledok.rateLimited, true);
+    assert.equal(vysledok.loginWall, false);
+    assert.equal(vysledok.torrents.length, 0);
+    assert.equal(parsujVysledkyVyhladavania(stranka()).rateLimited, undefined);
+});
+
+test("a throttled search reports why instead of 'no torrents found'", async () => {
+    const userAxios = { get: async () => ({ status: 200, data: OBMEDZENIE }) };
+    const vysledky = await hladatTorrenty("throttle-test-query", userAxios, 2, "test");
+    assert.equal(vysledky.length, 0);
+    assert.match(vysledky.searchError, /obmedzil vyhľadávanie/);
+});
+
+test("HTTP 403 mentions the temporary block after too many searches", async () => {
+    const userAxios = { get: async () => { const e = new Error("Request failed with status code 403"); e.response = { status: 403 }; throw e; } };
+    const vysledky = await hladatTorrenty("forbidden-test-query", userAxios, 2, "test");
+    assert.equal(vysledky.length, 0);
+    assert.match(vysledky.searchError, /HTTP 403/);
 });

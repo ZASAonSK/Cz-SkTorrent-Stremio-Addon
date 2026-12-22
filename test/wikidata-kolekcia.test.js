@@ -82,7 +82,7 @@ test("metadata: a Wikidata outage during the first request does not stick", asyn
     assert.equal((await ziskatVsetkyNazvyARok("tt9100009", "movie", null)).collection?.partNumber, 2);
 });
 
-test("tmdb: ids get the Wikidata collection too", async (t) => {
+test("tmdb: ids get the Wikidata collection and the miniseries parts too", async (t) => {
     const tmdb = url => /external_ids/.test(url) ? { imdb_id: /\/tv\//.test(url) ? "tt9100011" : "tt9100010" }
         : /translations/.test(url) ? { translations: [] }
         : { title: "The Matrix Reloaded", original_title: "The Matrix Reloaded", release_date: "2003-05-15", name: "Dinotopia", original_name: "Dinotopia", first_air_date: "2002-05-12" };
@@ -92,6 +92,7 @@ test("tmdb: ids get the Wikidata collection too", async (t) => {
         ? { data: { meta: { name: "Dinotopia", videos: [1, 2, 3].map(n => ({ season: 0, episode: n, name: `Miniseries Episode ${n}` })) } } }
         : zaklad(url, o);
     assert.equal((await ziskatVsetkyNazvyARok("tmdb:910010", "movie", "KEY")).collection?.partNumber, 2);
+    assert.deepEqual((await ziskatVsetkyNazvyARok("tmdb:910011", "series", "KEY")).miniserieDiely, [1, 2, 3]);
 });
 
 test("a slow series lookup gives up at the time limit", async (t) => {

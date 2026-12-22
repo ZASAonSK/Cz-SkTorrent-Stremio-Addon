@@ -14,6 +14,9 @@ const route=(url,method,opts)=>{
   if(/v3-cinemeta.*\/meta\/movie\/tt7777782/.test(url)) return {data:{meta:{name:'Saw II',year:'2005'}}};
   if(/v3-cinemeta.*\/meta\/movie\/tt7777783/.test(url)) return {data:{meta:{name:'Star Wars: Episode I - The Phantom Menace',year:'1999'}}};
   if(/v3-cinemeta.*\/meta\/movie\/tt7777784/.test(url)) return {data:{meta:{name:'The Matrix Reloaded',year:'2003'}}};
+  if(/v3-cinemeta.*\/meta\/series\/tt0310443/.test(url)) return {data:{meta:{name:'Dinotopia',year:'2002-2003',videos:[1,2,3].map(n=>({season:0,episode:n,name:'Miniseries Episode '+n}))}}};
+  // Rovnaký názov, ale obyčajné špeciály.
+  if(/v3-cinemeta.*\/meta\/series\/tt0310444/.test(url)) return {data:{meta:{name:'Dinotopia',year:'2002-2003',videos:[{season:0,episode:1,name:'Behind the Scenes'}]}}};
   // Wikidata pozná len Matrix Reloaded: 2. diel série QS, prvý diel Q1 má ČSFD 9499.
   if(/v3-cinemeta.*\/meta\/movie\/tt7777785/.test(url)) return {data:{meta:{name:'300: Rise of an Empire',year:'2014'}}};
   if(/wikidata/.test(url)&&(opts.params.srsearch||'').includes('tt7777785')) return {data:{query:{search:[{title:'Q3'}]}}};
@@ -61,17 +64,21 @@ const BALIKY={
   'Saw':[[HX(52),'Filmy Texas Chainsaw Massacre Kolekce (1974-2006)(CZ)'],[HX(53),'Filmy Saw: Trilogy (2004-2006)(CZ)']],
   'Star Wars':[[HX(54),'Filmy Star Wars 1-6 (1977-2005)(CZ)']],
   'https://www.csfd.cz/film/9499':[[HX(55),'Filmy Neo a Trinity Kolekce (1999-2003)(CZ)']],
-  'https://www.csfd.cz/film/777':[[HX(59),'Filmy 300 kolekce 1-2 (2006-2014)(CZ)']]};
+  'https://www.csfd.cz/film/777':[[HX(59),'Filmy 300 kolekce 1-2 (2006-2014)(CZ)']],
+  'Dinotopia':[[HX(56),'Seriál Dobrodružství v Dinotopii / Dinotopie / Dinotopia (2002)(EN/CZ/SK)[1080p]','Seriál'],[HX(57),'Seriál Dinotopia S01 (2003)(CZ)','Seriál'],[HX(58),'Seriál Dinotopie / Dinotopia (CZ)','Seriál']]};
 const SUBORY={
   [HX(51)]:['Kmotr 3.avi','Kmotr 2.avi','Kmotr 1.avi'],
   [HX(52)]:['Texas Chainsaw Massacre (1974).avi','Texas Chainsaw Massacre (2003).avi','Texas Chainsaw Massacre (2006).avi'],
   [HX(53)]:['Saw 3.avi','Saw 2.avi','Saw 1.avi'],
   [HX(54)]:['Star Wars 4.avi','Star Wars 1.avi','Star Wars 2.avi','Star Wars 3.avi'],
   [HX(55)]:['Matrix (1999).avi','Matrix Reloaded (2003).avi','Animatrix (2002).avi'],
-  [HX(59)]:['300 (2006).avi','300 Rise of an Empire (2014).avi']};
+  [HX(56)]:[1,2,3].map(n=>`Dinotopia E${n} (2002)(EN.CZ.SK)[1080p BluRay x265.Panda].mkv`),
+  [HX(58)]:['Dinotopie 1.avi'],
+  [HX(59)]:['300 (2006).avi','300 Rise of an Empire (2014).avi'],
+  [HX(57)]:['01.avi','02.avi','03.avi']};
 fake('lib/sktorrent.js',{
   hladatTorrenty:async(q)=>{ if(BALIKY[q]) return BALIKY[q].map(([id,name,cat])=>mk('Stiahni si '+name,id,cat||'Filmy'));
-     if(/Kmotr|Saw|Star Wars|Matrix|300|csfd\.cz\/film\/777|csfd\.cz\/film\/9499/.test(q)) return [];
+     if(/Kmotr|Saw|Star Wars|Matrix|Dinotopia|300|csfd\.cz\/film\/777|csfd\.cz\/film\/9499/.test(q)) return [];
      if(/Rychle a zbesile$/i.test(q)) return [mk('Stiahni si Filmy Rychle a zbesile 1-8 (2001-2021)(CZ)[1080p][HEVC]',H9)];
      if(/Show|Relacia/.test(q)) return [mk('Stiahni si Serialy Test Show S01E02 1080p SK',H3,'Serialy'),mk('Stiahni si Serialy Test Show S02E02 1080p SK','d'.repeat(40),'Serialy')];
      if(q===CSFD_LUCKY) return [mk('Stiahni si Seriál Lucky S01E01 (2026)[1080p][WEB-DL][HEVC]',H4,'Serialy')];
@@ -150,7 +157,9 @@ let fails=0; const ok=(c,msg)=>{console.log((c?'PASS ':'FAIL ')+msg); if(!c)fail
    ['movie','tt7777782','Saw 2.avi','Saw II: balík Saw áno, Texas Chainsaw nie'],
    ['movie','tt7777783','Star Wars 1.avi','Epizóda I: hľadá balík a vyberie jednotku'],
    ['movie','tt7777784','Matrix Reloaded (2003).avi','balík cez ČSFD prvého dielu z Wikidát'],
-   ['movie','tt7777785','300 Rise of an Empire (2014).avi','300: balík cez prvý diel, aj keď je názov série len číslo']]){
+   ['series','tt0310443:0:2','Dinotopia E2 (2002)','Dinotopia: minisériu nájde aj medzi špeciálmi, S01 ani samotný 1. diel nie'],
+   ['movie','tt7777785','300 Rise of an Empire (2014).avi','300: balík cez prvý diel, aj keď je názov série len číslo'],
+   ['series','tt0310444:0:1',null,'obyčajný špeciál nedostane diel minisérie']]){
    r=await call('get','/:config/stream/:type/:id.json',mkreq({config:p2pCfg,type,id}));
    s=r.body.streams; const t=JSON.stringify(s.map(x=>x.title||x.name||''));
    const sedi=subor===null?!t.includes('Súbor: '):s.length===1&&t.includes('Súbor: '+subor);

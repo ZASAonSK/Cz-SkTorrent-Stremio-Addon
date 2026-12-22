@@ -1502,7 +1502,12 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     if (seria !== undefined) {
         logInfo(`Filtering series torrents for S${seria} E${epizoda}...`);
         const predFiltrom = torrenty.length;
+        const jeMiniseria = seria === 0 && (metaData?.miniserieDiely || []).includes(epizoda);
+        if (jeMiniseria) metaInfo = { ...(metaInfo || {}), jeMiniseria: true };
         torrenty = torrenty.filter(t => {
+            // ČSFD odkaz tu patrí nadväzujúcemu seriálu, minisériu nesie torrent
+            // nájdený podľa názvu, ktorý nemá označenie série.
+            if (jeMiniseria && !csfdTorrentIds.has(t.id) && nemaOznacenieSerie(t.name)) return true;
             if (torrentSedisSeriou(t.name, seria) && torrentSediSEpizodou(t.name, seria, epizoda)) return true;
             // Found via the exact ČSFD link and no season/episode in the name
             // (miniseries, complete series): let the file picker find the episode.

@@ -81,7 +81,10 @@ test("a collection whose part cannot be identified gives no stream instead of th
     assert.equal(vyber(subory(
         ["Star Wars Despecialized Edition - Episode VI.mkv", 3.0],
         ["Star Wars Despecialized Edition - Episode IV.mkv", 2.9],
-        ["Star Wars Despecialized Edition - Episode V.mkv", 2.8]), sw, ["Star Wars"], "Star Wars: Harmy's Despecialized Edition IV - VI (1977-1981)(CZ/EN)[1080p]"), null);
+        ["Star Wars Despecialized Edition - Episode V.mkv", 2.8]), sw, ["Star Wars"], "Star Wars: Harmy's Despecialized Edition IV - VI (1977-1981)(CZ/EN)[1080p]"),
+        "Star Wars Despecialized Edition - Episode IV.mkv");
+    // No title, episode, part number or year to go by.
+    assert.equal(vyber(subory(["disc-a.mkv", 3.0], ["disc-b.mkv", 2.9], ["disc-c.mkv", 2.8]), sw, ["Star Wars"], "Star Wars Trilogy (1977-1983)"), null);
     // ...but the release year picks the part when the names do not match.
     const lotr = { titleOriginal: "The Lord of the Rings: The Fellowship of the Ring", titleCz: "Pán prstenů: Společenstvo Prstenu", yearStart: 2001 };
     assert.equal(vyber(subory(

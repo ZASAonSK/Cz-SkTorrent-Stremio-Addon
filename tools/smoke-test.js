@@ -10,6 +10,22 @@ const calls=[];
 const route=(url,method,opts)=>{
   calls.push(method+' '+url);
   if(/v3-cinemeta.*\/meta\/movie\/tt7777777/.test(url)) return {data:{meta:{name:'Rychle a zbesile 2',year:'2003'}}};
+  if(/v3-cinemeta.*\/meta\/movie\/tt7777781/.test(url)) return {data:{meta:{name:'Kmotr II',year:'1974'}}};
+  if(/v3-cinemeta.*\/meta\/movie\/tt7777782/.test(url)) return {data:{meta:{name:'Saw II',year:'2005'}}};
+  if(/v3-cinemeta.*\/meta\/movie\/tt7777783/.test(url)) return {data:{meta:{name:'Star Wars: Episode I - The Phantom Menace',year:'1999'}}};
+  if(/v3-cinemeta.*\/meta\/movie\/tt7777784/.test(url)) return {data:{meta:{name:'The Matrix Reloaded',year:'2003'}}};
+  // Wikidata pozná len Matrix Reloaded: 2. diel série QS, prvý diel Q1 má ČSFD 9499.
+  if(/v3-cinemeta.*\/meta\/movie\/tt7777785/.test(url)) return {data:{meta:{name:'300: Rise of an Empire',year:'2014'}}};
+  if(/wikidata/.test(url)&&(opts.params.srsearch||'').includes('tt7777785')) return {data:{query:{search:[{title:'Q3'}]}}};
+  if(/wikidata/.test(url)&&opts.params.property==='P179'&&opts.params.entity==='Q3') return {data:{claims:{P179:[{mainsnak:{datavalue:{value:{id:'QT'}}},qualifiers:{P1545:[{datavalue:{value:'2'}}]}}]}}};
+  if(/wikidata/.test(url)&&(opts.params.srsearch||'').includes('tt7777784')) return {data:{query:{search:[{title:'Q2'}]}}};
+  if(/wikidata/.test(url)&&opts.params.property==='P179') return {data:{claims:{P179:[{mainsnak:{datavalue:{value:{id:'QS'}}},qualifiers:{P1545:[{datavalue:{value:'2'}}]}}]}}};
+  if(/wikidata/.test(url)&&opts.params.property) return {data:{claims:{}}};
+  if(/wikidata/.test(url)&&opts.params.ids) return {data:{entities:{
+    Q3:{labels:{}}, QT:{labels:{en:{value:'300'}},claims:{P527:[{mainsnak:{datavalue:{value:{id:'QU'}}}}]}},
+    QU:{labels:{en:{value:'300'}},claims:{P2529:[{mainsnak:{datavalue:{value:'777'}}}]}},
+    Q2:{labels:{}}, QS:{labels:{en:{value:'The Matrix'}},claims:{P527:[{mainsnak:{datavalue:{value:{id:'Q1'}}}}]}},
+    Q1:{labels:{en:{value:'The Matrix'}},claims:{P2529:[{mainsnak:{datavalue:{value:'9499'}}}]}}}}};
   if(/v3-cinemeta.*\/meta\/movie\//.test(url)) return {data:{meta:{name:'Test Movie',year:'2010'}}};
   if(/v3-cinemeta.*\/meta\/series\/tt0000009/.test(url)) return {data:{meta:{name:'Lucky',year:'2026-'}}};
   if(/v3-cinemeta.*\/meta\/series\/tt0168366/.test(url)) return {data:{meta:{name:'Pokémon',year:'1997-2023'}}};
@@ -39,14 +55,32 @@ const orig=Module._load;
 Module._load=function(r,...a){ if(stubs[r]!==undefined) return stubs[r]; return orig.call(this,r,...a); };
 const fake=(rel,exp)=>{const p=require.resolve(path.join(ROOT,rel));require.cache[p]={id:p,filename:p,loaded:true,exports:exp,children:[],paths:[]};};
 const mk=(name,id,cat='Filmy',z=[])=>({name,id,size:'4 GB',seeds:10,category:cat,zanre:z,downloadUrl:'x'+id});
+const HX=n=>String(n).repeat(20);
+const BALIKY={
+  'Kmotr':[[HX(51),'Filmy Kmotr 1.-3 filmů / The Godfather 1.-3 movie (1972-1990)(CZ)']],
+  'Saw':[[HX(52),'Filmy Texas Chainsaw Massacre Kolekce (1974-2006)(CZ)'],[HX(53),'Filmy Saw: Trilogy (2004-2006)(CZ)']],
+  'Star Wars':[[HX(54),'Filmy Star Wars 1-6 (1977-2005)(CZ)']],
+  'https://www.csfd.cz/film/9499':[[HX(55),'Filmy Neo a Trinity Kolekce (1999-2003)(CZ)']],
+  'https://www.csfd.cz/film/777':[[HX(59),'Filmy 300 kolekce 1-2 (2006-2014)(CZ)']]};
+const SUBORY={
+  [HX(51)]:['Kmotr 3.avi','Kmotr 2.avi','Kmotr 1.avi'],
+  [HX(52)]:['Texas Chainsaw Massacre (1974).avi','Texas Chainsaw Massacre (2003).avi','Texas Chainsaw Massacre (2006).avi'],
+  [HX(53)]:['Saw 3.avi','Saw 2.avi','Saw 1.avi'],
+  [HX(54)]:['Star Wars 4.avi','Star Wars 1.avi','Star Wars 2.avi','Star Wars 3.avi'],
+  [HX(55)]:['Matrix (1999).avi','Matrix Reloaded (2003).avi','Animatrix (2002).avi'],
+  [HX(59)]:['300 (2006).avi','300 Rise of an Empire (2014).avi']};
 fake('lib/sktorrent.js',{
-  hladatTorrenty:async(q)=>{ if(/Rychle a zbesile$/i.test(q)) return [mk('Stiahni si Filmy Rychle a zbesile 1-8 (2001-2021)(CZ)[1080p][HEVC]',H9)];
+  hladatTorrenty:async(q)=>{ if(BALIKY[q]) return BALIKY[q].map(([id,name,cat])=>mk('Stiahni si '+name,id,cat||'Filmy'));
+     if(/Kmotr|Saw|Star Wars|Matrix|300|csfd\.cz\/film\/777|csfd\.cz\/film\/9499/.test(q)) return [];
+     if(/Rychle a zbesile$/i.test(q)) return [mk('Stiahni si Filmy Rychle a zbesile 1-8 (2001-2021)(CZ)[1080p][HEVC]',H9)];
      if(/Show|Relacia/.test(q)) return [mk('Stiahni si Serialy Test Show S01E02 1080p SK',H3,'Serialy'),mk('Stiahni si Serialy Test Show S02E02 1080p SK','d'.repeat(40),'Serialy')];
      if(q===CSFD_LUCKY) return [mk('Stiahni si Seriál Lucky S01E01 (2026)[1080p][WEB-DL][HEVC]',H4,'Serialy')];
      if(/^Lucky/i.test(q)) return [mk('Stiahni si Seriál Lucky S01E01 (2026)[1080p][WEB-DL][HEVC]',H4,'Serialy'),mk('Stiahni si Seriál Lucky Louie S01 1080p WEBRip CZ EN',H5,'Serialy'),mk('Stiahni si Seriál Klikař Hank / Lucky Hank S01 (CZ)[WebRip][1080p]',H6,'Serialy')];
      if(/^Pok[eé]mon/i.test(q)) return [mk('Stiahni si Seriál Pokemon 1.Serie Indigo League Part 1 (CZ/EN)[DVDRip][480p][AVC]',H7,'Serialy'),mk('Stiahni si Seriál Pokémon: Horizonty (E01-E45)(EN/CZ)[WEB-DL/1080p/ AAC 2.0]',H8,'Serialy')];
      return [mk('Stiahni si Filmy Test Movie 2010 1080p CZ',H1),mk('Stiahni si Filmy Test Movie 2010 WEB-DL 720p',H2),mk('Stiahni si xXx Test Movie 2010 erotika','e'.repeat(40),'xXx hry (18+)',['Eroticky'])]; },
   stiahnutTorrentData:async(u)=>{
+    const balik=Object.keys(SUBORY).find(h=>u.includes(h));
+    if(balik) return {infoHash:balik,files:SUBORY[balik].map((p,index)=>({path:p,index,length:4e9-index})),trackers:['http://tracker.example/announce']};
     const wrap=(hash,filePath)=>({infoHash:hash,files:[{path:filePath,index:0,length:4e9}],trackers:['http://tracker.example/announce']});
     if(u.includes(H4)) return wrap(H4,'Lucky 2026 S01E01 1080p WEB-DL HEVC.mkv');
     if(u.includes(H5)) return wrap(H5,'Lucky Louie S01E01 - Pilot 1080p WEBRip CZ EN.mkv');
@@ -110,6 +144,18 @@ let fails=0; const ok=(c,msg)=>{console.log((c?'PASS ':'FAIL ')+msg); if(!c)fail
  r=await call('get','/:config/stream/:type/:id.json',mkreq({config:p2pCfg,type:'movie',id:'tt7777777'}));
  s=r.body.streams; console.log(' KOLEKCIA:',JSON.stringify(s.map(x=>x.title||x.name||'')));
  ok(s.length===1&&/Rychle a zbesile 2 \(2003\)\.mkv/.test(JSON.stringify(s))&&!/Rychle a zbesile 1 \(2001\)/.test(JSON.stringify(s)),'kolekcia: diel 2 z packu 1-8 vyberie správny súbor');
+ // Celý priechod kolekciami a minisériou: [typ, id, súbor, popis]
+ for(const [type,id,subor,popis] of [
+   ['movie','tt7777781','Kmotr 2.avi','Kmotr II: súbor podľa názvu série a čísla'],
+   ['movie','tt7777782','Saw 2.avi','Saw II: balík Saw áno, Texas Chainsaw nie'],
+   ['movie','tt7777783','Star Wars 1.avi','Epizóda I: hľadá balík a vyberie jednotku'],
+   ['movie','tt7777784','Matrix Reloaded (2003).avi','balík cez ČSFD prvého dielu z Wikidát'],
+   ['movie','tt7777785','300 Rise of an Empire (2014).avi','300: balík cez prvý diel, aj keď je názov série len číslo']]){
+   r=await call('get','/:config/stream/:type/:id.json',mkreq({config:p2pCfg,type,id}));
+   s=r.body.streams; const t=JSON.stringify(s.map(x=>x.title||x.name||''));
+   const sedi=subor===null?!t.includes('Súbor: '):s.length===1&&t.includes('Súbor: '+subor);
+   ok(sedi,popis+(sedi?'':' '+t));
+ }
  // legacy ZASA config (torbox bez debridProvider)
  const legCfg=tok({uid:'1',pass:'p',torbox:'KEY',showUncached:true,sizeOrder:'desc',qualityOrder:[4,3,2,1,0]});
  r=await call('get','/:config/stream/:type/:id.json',mkreq({config:legCfg,type:'movie',id:'tt0000001'}));

@@ -19,7 +19,7 @@ const { ziskatVsetkyNazvyARok } = require("./lib/metadata");
 const { pridajTvdbNazvy } = require("./lib/tvdb");
 const { ziskatCsfdUrl } = require("./lib/csfd");
 const { vyfiltrujMovieTorrenty } = require("./lib/movie-matcher");
-const { zistiDielAFranchise, kolekciaObsahujeDiel } = require("./lib/collection-matcher");
+const { zistiDielAFranchise, kolekciaObsahujeDiel, kolekciaPatriSerii } = require("./lib/collection-matcher");
 const { torrentSediSEpizodou, torrentSedisSeriou, nemaOznacenieSerie } = require("./lib/episode-matcher");
 const { vytvoritStream } = require("./lib/stream-builder");
 const { maskConfigVUrl, asyncRoute, skontrolujLoginRateLimit } = require("./lib/security");
@@ -1336,9 +1336,10 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
         ? zistiDielAFranchise(metaData?.collection, metaInfo, unikatneNazvy)
         : { diel: null, zakladneNazvy: [] };
     if (kolekcia.diel) {
-        metaInfo = { ...(metaInfo || {}), partNumber: kolekcia.diel };
+        metaInfo = { ...(metaInfo || {}), partNumber: kolekcia.diel, nazvySerie: kolekcia.zakladneNazvy };
+        if (metaData?.collection?.partNumber === 1) metaInfo.jePrvyDiel = true;
     }
-    const potrebujemKolekciu = vlastnyTyp === "movie" && kolekcia.diel >= 2;
+    const potrebujemKolekciu = vlastnyTyp === "movie" && (kolekcia.diel >= 2 || kolekcia.zakladneNazvy.length > 0);
 
     // 2. ČSFD LINK — hľadáme podľa presného ČSFD URL (nájde aj tituly s odlišným SK/CZ názvom)
     // Pre TVDB ID nemáme IMDb ID — ČSFD vynecháme, hľadáme priamo podľa názvu.
@@ -1352,7 +1353,9 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
     // série ho už majú bez ďalšieho volania.
     const prvyDiel = metaData?.collection?.firstPart;
     const prvyDielCsfdPromise =
-        potrebujemKolekciu && prvyDiel?.tmdbId && String(prvyDiel.tmdbId) !== String(metaData?.tmdbId)
+        potrebujemKolekciu && prvyDiel?.csfdId
+            ? Promise.resolve(`https://www.csfd.cz/film/${prvyDiel.csfdId}`)
+        : potrebujemKolekciu && prvyDiel?.tmdbId && String(prvyDiel.tmdbId) !== String(metaData?.tmdbId)
             ? ziskatCsfdUrl(
                 null,
                 prvyDiel.title || prvyDiel.originalTitle || "",
@@ -1384,7 +1387,8 @@ app.get('/:config/stream/:type/:id.json', asyncRoute(async (req, res) => {
         for (const t of najdene) {
             if (jeCsfdDotaz) csfdTorrentIds.add(t.id);
             if (jeCsfdDotaz || typ === "title" || typ === "fallback") primarneIds.add(t.id);
-            if (jeKolekciaDotaz && potrebujemKolekciu && kolekciaObsahujeDiel(t.name, kolekcia.diel)) {
+            if (jeKolekciaDotaz && potrebujemKolekciu && kolekciaObsahujeDiel(t.name, kolekcia.diel) &&
+                (typ === "collection_csfd" || kolekciaPatriSerii(t.name, kolekcia.zakladneNazvy))) {
                 kolekciaKandidatIds.add(t.id);
                 najdeneKolekcie++;
             }

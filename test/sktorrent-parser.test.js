@@ -196,3 +196,10 @@ test("HTTP 403 mentions the temporary block after too many searches", async () =
     assert.equal(vysledky.length, 0);
     assert.match(vysledky.searchError, /HTTP 403/);
 });
+
+test("HTTP 429 is reported as the search throttle", async () => {
+    const userAxios = { get: async () => { const e = new Error("Request failed with status code 429"); e.response = { status: 429 }; throw e; } };
+    const vysledky = await hladatTorrenty("too-many-test-query", userAxios, 2, "test");
+    assert.equal(vysledky.length, 0);
+    assert.match(vysledky.searchError, /obmedzil vyhľadávanie/);
+});
